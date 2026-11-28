@@ -6,6 +6,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { isUUID } from 'class-validator';
 
 import { AuditService } from './audit.service.js';
 import {
@@ -153,4 +154,67 @@ describe('AuditService', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+  
+it('should reject invalid actor UUID', async () => {
+  await expect(
+    service.create(tx, {
+      actorId: 'invalid-uuid',
+      action: 'USER_LOGIN',
+      entityType: 'USER',
+    }),
+  ).rejects.toThrow(BadRequestException);
+
+  expect(tx.auditLog.create).not.toHaveBeenCalled();
+});
+
+it('should reject invalid entity UUID', async () => {
+  await expect(
+    service.create(tx, {
+      action: 'USER_LOGIN',
+      entityType: 'USER',
+      entityId: 'invalid-uuid',
+    }),
+  ).rejects.toThrow(BadRequestException);
+
+  expect(tx.auditLog.create).not.toHaveBeenCalled();
+});
+  
+  
+  it('should preserve metadata when provided', async () => {
+    const metadata = {
+      amount: '75000',
+      currency: 'IDR',
+      nested: {
+        source: 'integration-test',
+      },
+    };
+
+    await service.create(tx, {
+      action: 'TRANSFER_COMPLETED',
+      entityType: 'TRANSFER',
+      metadata,
+    });
+
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metadata,
+        }),
+      }),
+    );
+  });
+
+  it('should propagate database insertion errors', async () => {
+    tx.auditLog.create.mockRejectedValueOnce(
+      new Error('Database insertion failed'),
+    );
+
+    await expect(
+      service.create(tx, {
+        action: 'USER_LOGIN',
+        entityType: 'USER',
+      }),
+    ).rejects.toThrow('Database insertion failed');
+  });
+
 });

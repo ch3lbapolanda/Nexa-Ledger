@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Injectable,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import { Prisma } from '../../generated/prisma/client.js';
 
@@ -63,6 +64,43 @@ export class AuditService {
     if (input.entityType.trim().length > 100) {
       throw new BadRequestException(
         'Audit entity type must not exceed 100 characters',
+      );
+    }
+
+    if (
+  input.actorId !== undefined &&
+  input.actorId !== null &&
+  !isUUID(input.actorId)
+) {
+  throw new BadRequestException(
+    'Actor ID must be a valid UUID',
+  );
+}
+
+if (
+  input.entityId !== undefined &&
+  input.entityId !== null &&
+  !isUUID(input.entityId)
+) {
+  throw new BadRequestException(
+    'Entity ID must be a valid UUID',
+  );
+}
+        if (
+      input.actorId != null &&
+      !isUUID(input.actorId)
+    ) {
+      throw new BadRequestException(
+        'Actor ID must be a valid UUID',
+      );
+    }
+
+    if (
+      input.entityId != null &&
+      !isUUID(input.entityId)
+    ) {
+      throw new BadRequestException(
+        'Entity ID must be a valid UUID',
       );
     }
 
