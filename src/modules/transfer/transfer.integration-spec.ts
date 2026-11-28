@@ -12,6 +12,7 @@ import {
 
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { TransactionService } from '../transaction/transaction.service.js';
 import { TransferService } from './transfer.service.js';
@@ -65,12 +66,13 @@ describe('TransferService integration', () => {
     const ledgerService = new LedgerService();
     const transactionService = new TransactionService(prisma);
     const auditService = new AuditService();
-
+    const idempotencyService = new IdempotencyService();
     transferService = new TransferService(
       prisma,
       ledgerService,
       transactionService,
       auditService,
+      idempotencyService,
     );
   });
 

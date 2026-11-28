@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../../database/prisma.service.js';
 
 import { AuditService } from '../audit/audit.service.js';
+import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { TransactionService } from './transaction.service.js';
 import { TransactionReversalService } from './transaction-reversal.service.js';
@@ -41,6 +42,7 @@ describe('TransactionReversalService integration', () => {
   const TEST_DATABASE_NAME = 'nexa_ledger_test';
 
   beforeAll(async () => {
+    const idempotencyService = new IdempotencyService();
     const databaseUrl = process.env['TEST_DATABASE_URL'];
 
     if (!databaseUrl) {
@@ -76,12 +78,14 @@ describe('TransactionReversalService integration', () => {
       ledgerService,
       transactionService,
       auditService,
+      idempotencyService,
     );
 
     reversalService = new TransactionReversalService(
       prisma,
       ledgerService,
       auditService,
+      
     );
   });
 

@@ -22,6 +22,7 @@ import {
 } from '../../generated/prisma/client.js';
 
 import { AuditService } from '../audit/audit.service.js';
+import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { TransactionHistoryQueryDto } from './transaction-history-query.dto.js';
 import { TransactionReversalService } from './transaction-reversal.service.js';
@@ -41,6 +42,7 @@ describe('Transaction history integration', () => {
   const TEST_DATABASE_NAME = 'nexa_ledger_test';
 
   beforeAll(async () => {
+    const idempotencyService = new IdempotencyService();
     const databaseUrl = process.env['TEST_DATABASE_URL'];
 
     if (!databaseUrl) {
@@ -77,6 +79,7 @@ describe('Transaction history integration', () => {
       ledgerService,
       transactionService,
       auditService,
+      idempotencyService,
     );
 
     reversalService = new TransactionReversalService(
