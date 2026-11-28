@@ -13,6 +13,7 @@ import {
   TransactionType,
   WalletStatus,
 } from '../../generated/prisma/client.js';
+import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import {
   AUDIT_ACTIONS,
@@ -25,6 +26,10 @@ import { TransferService } from './transfer.service.js';
 
 describe('TransferService', () => {
   let service: TransferService;
+  let idempotencyService: {
+  claim: ReturnType<typeof vi.fn>;
+  complete: ReturnType<typeof vi.fn>;
+};
   let auditService: {
   create: ReturnType<typeof vi.fn>;
 };
@@ -153,6 +158,14 @@ describe('TransferService', () => {
   }
 
   beforeEach(() => {
+
+    idempotencyService = {
+  claim: vi.fn().mockResolvedValue({
+    kind: 'NEW',
+    recordId: 'idempotency-001',
+  }),
+  complete: vi.fn().mockResolvedValue(undefined),
+};
     auditService = {
       create: vi.fn().mockResolvedValue({ id: 'audit-001' }),
       };
@@ -207,7 +220,8 @@ describe('TransferService', () => {
     ledgerService,
     transactionService,
     auditService as unknown as AuditService,
-    );
+    idempotencyService as unknown as IdempotencyService,
+  );
   });
 
   it('should create a transfer successfully', async () => {
@@ -302,40 +316,50 @@ describe('TransferService', () => {
   });
 
   it('should return existing transfer for the same idempotency request', async () => {
-    const previousTransfer = existingTransfer();
+  const previousTransfer = existingTransfer();
 
-    tx.transfer.findUnique.mockResolvedValue(
-      previousTransfer,
-    );
-
-    const result = await service.create(userId, input);
-
-    expect(result.id).toBe(previousTransfer.id);
-
-    expect(result.transaction.amount).toBe('100000');
-
-    expect(ledgerService.createDraft).not.toHaveBeenCalled();
-
-    expect(transactionService.create).not.toHaveBeenCalled();
-
-    expect(tx.transfer.create).not.toHaveBeenCalled();
+  idempotencyService.claim.mockResolvedValue({
+    kind: 'REPLAY',
+    resourceType: 'TRANSFER',
+    resourceId: previousTransfer.id,
   });
 
-  it('should reject reused idempotency key with different request data', async () => {
-    tx.transfer.findUnique.mockResolvedValue(
-      existingTransfer(),
-    );
+  tx.transfer.findUnique.mockResolvedValue(previousTransfer);
 
-    await expect(
-      service.create(userId, {
-        ...input,
-        amount: 200_000n,
-      }),
-    ).rejects.toThrow(ConflictException);
+  const result = await service.create(userId, input);
 
-    expect(ledgerService.createDraft).not.toHaveBeenCalled();
+  expect(result.id).toBe(previousTransfer.id);
+  expect(result.transaction.amount).toBe('100000');
+
+  expect(tx.transfer.findUnique).toHaveBeenCalledWith({
+    where: { id: previousTransfer.id },
+    include: { transaction: true },
   });
 
+  expect(ledgerService.createDraft).not.toHaveBeenCalled();
+  expect(transactionService.create).not.toHaveBeenCalled();
+  expect(tx.transfer.create).not.toHaveBeenCalled();
+  expect(idempotencyService.complete).not.toHaveBeenCalled();
+});
+
+it('should reject reused idempotency key with different request data', async () => {
+  idempotencyService.claim.mockRejectedValue(
+    new ConflictException(
+      'Idempotency key already used with different request data',
+    ),
+  );
+
+  await expect(
+    service.create(userId, {
+      ...input,
+      amount: 200_000n,
+    }),
+  ).rejects.toThrow(ConflictException);
+
+  expect(ledgerService.createDraft).not.toHaveBeenCalled();
+  expect(transactionService.create).not.toHaveBeenCalled();
+});
+  
   it('should reject when sender wallet belongs to another user', async () => {
   tx.wallet.findMany.mockResolvedValue([
     {
@@ -481,12 +505,45 @@ describe('TransferService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('should reject empty description', async () => {
+    it('should reject empty description', async () => {
     await expect(
       service.create(userId, {
         ...input,
         description: ' ',
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('should complete idempotency after creating transfer', async () => {
+    await service.create(userId, input);
+
+    expect(idempotencyService.claim).toHaveBeenCalledWith(
+      tx,
+      {
+        scope: `TRANSFER:${senderWalletId}`,
+        key: idempotencyKey,
+        requestHash: createRequestHash(),
+      },
+    );
+
+    expect(idempotencyService.complete).toHaveBeenCalledWith(
+      tx,
+      'idempotency-001',
+      'TRANSFER',
+      'transfer-001',
+    );
+  });
+
+  it('should propagate idempotency completion failure', async () => {
+    idempotencyService.complete.mockRejectedValue(
+      new Error('Idempotency completion failed'),
+    );
+
+    await expect(
+      service.create(userId, input),
+    ).rejects.toThrow('Idempotency completion failed');
+
+    expect(tx.transfer.create).toHaveBeenCalled();
+    expect(idempotencyService.complete).toHaveBeenCalled();
   });
 });

@@ -1,4 +1,3 @@
-
 import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
@@ -24,6 +23,7 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
 } from '../audit/audit.constants.js';
+import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { TransactionService } from '../transaction/transaction.service.js';
 
@@ -43,6 +43,7 @@ export class TransferService {
     private readonly ledgerService: LedgerService,
     private readonly transactionService: TransactionService,
     private readonly auditService: AuditService,
+    private readonly idempotencyService: IdempotencyService,
   ) {}
 
   async create(userId: string, input: CreateTransferInput) {
@@ -95,7 +96,7 @@ export class TransferService {
       input.receiverWalletId,
     ].sort();
 
-    // Lock both wallets in deterministic order.
+    // Lock kedua wallet dengan urutan deterministik.
     const lockedWallets = await tx.$queryRaw<
       Array<{ id: string }>
     >`
@@ -110,17 +111,28 @@ export class TransferService {
       throw new NotFoundException('One or more wallets not found');
     }
 
-    // Check idempotency after acquiring wallet locks.
-    const existing = await this.findExistingTransfer(
-      tx,
-      senderWalletId,
-      input.idempotencyKey,
-    );
+    // Idempotency generik menjadi sumber utama pemeriksaan request.
+    const claim = await this.idempotencyService.claim(tx, {
+      scope: `TRANSFER:${senderWalletId}`,
+      key: input.idempotencyKey,
+      requestHash,
+    });
 
-    if (existing) {
-      if (existing.requestHash !== requestHash) {
+    if (claim.kind === 'REPLAY') {
+      if (claim.resourceType !== 'TRANSFER') {
         throw new ConflictException(
-          'Idempotency key already used with different request data',
+          'Idempotency resource type mismatch',
+        );
+      }
+
+      const existing = await tx.transfer.findUnique({
+        where: { id: claim.resourceId },
+        include: { transaction: true },
+      });
+
+      if (!existing || existing.senderWalletId !== senderWalletId) {
+        throw new ConflictException(
+          'Idempotency resource could not be resolved',
         );
       }
 
@@ -199,7 +211,7 @@ export class TransferService {
     const reference = `TRF-${randomUUID()}`;
     const description = input.description;
 
-    // 1. Create balanced journal draft.
+    // 1. Buat journal draft.
     const journal = await this.ledgerService.createDraft(tx, {
       reference,
       description,
@@ -217,10 +229,10 @@ export class TransferService {
       ],
     });
 
-    // 2. Post journal and update account balances.
+    // 2. Posting journal dan update saldo.
     await this.ledgerService.postJournal(tx, journal.id);
 
-    // 3. Create financial transaction.
+    // 3. Buat financial transaction.
     const transaction = await this.transactionService.create(tx, {
       reference,
       type: TransactionType.TRANSFER,
@@ -230,12 +242,14 @@ export class TransferService {
       journalEntryId: journal.id,
     });
 
-    // 4. Save transfer details.
+    // 4. Simpan detail transfer.
     const transfer = await tx.transfer.create({
       data: {
         transactionId: transaction.id,
         senderWalletId: sender.id,
         receiverWalletId: receiver.id,
+
+        // Dipertahankan sementara untuk kompatibilitas.
         idempotencyKey: input.idempotencyKey,
         requestHash,
       },
@@ -244,7 +258,7 @@ export class TransferService {
       },
     });
 
-    // 5. Record audit log in the SAME database transaction.
+    // 5. Catat audit dalam transaksi database yang sama.
     await this.auditService.create(tx, {
       actorId: userId,
       action: AUDIT_ACTIONS.TRANSFER_COMPLETED,
@@ -259,25 +273,15 @@ export class TransferService {
       },
     });
 
-    return this.serialize(transfer);
-  }
+    // 6. Tandai idempotency selesai dalam transaksi yang sama.
+    await this.idempotencyService.complete(
+      tx,
+      claim.recordId,
+      'TRANSFER',
+      transfer.id,
+    );
 
-  private async findExistingTransfer(
-    tx: TransferTransaction,
-    senderWalletId: string,
-    idempotencyKey: string,
-  ) {
-    return tx.transfer.findUnique({
-      where: {
-        senderWalletId_idempotencyKey: {
-          senderWalletId,
-          idempotencyKey,
-        },
-      },
-      include: {
-        transaction: true,
-      },
-    });
+    return this.serialize(transfer);
   }
 
   private createRequestHash(
@@ -348,4 +352,3 @@ export class TransferService {
     }
   }
 }
-

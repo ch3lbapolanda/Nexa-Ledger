@@ -70,6 +70,11 @@ enum TransactionStatus {
   REVERSED
 }
 
+enum IdempotencyStatus {
+  PROCESSING
+  COMPLETED
+}
+
 model User {
   id       String     @id @default(uuid()) @db.Uuid
   email    String     @unique @db.VarChar(255)
@@ -221,6 +226,24 @@ model Transfer {
   @@index([senderWalletId, createdAt])
   @@index([receiverWalletId, createdAt])
   @@map("transfers")
+}
+
+model IdempotencyRecord {
+  id           String            @id @default(uuid()) @db.Uuid
+  scope        String            @db.VarChar(160)
+  key          String            @db.VarChar(100)
+  requestHash  String            @db.Char(64)
+  status       IdempotencyStatus @default(PROCESSING)
+  resourceType String?           @db.VarChar(50)
+  resourceId   String?           @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([scope, key])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@map("idempotency_records")
 }
 
 model AuditLog {
