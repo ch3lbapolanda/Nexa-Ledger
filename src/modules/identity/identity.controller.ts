@@ -20,8 +20,8 @@ export class IdentityController {
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() dto: RegisterDto) {
     return {
-      message: 'Account registered successfully',
-      data: await this.identityService.register(dto),
-    };
+  message: 'Account registered. Please verify your email.',
+  data: await this.identityService.register(dto),
+};
   }
 }

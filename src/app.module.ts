@@ -1,3 +1,4 @@
+
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
@@ -9,10 +10,11 @@ import { AppService } from './app.service.js';
 import { DatabaseModule } from './database/database.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { AuthenticationModule } from './modules/authentication/authentication.module.js';
+import { AccountModule } from './modules/account/account.module.js';
 import { WalletModule } from './modules/wallet/wallet.module.js';
 import { TransactionModule } from './modules/transaction/transaction.module.js';
 import { TransferModule } from './modules/transfer/transfer.module.js';
-import { AccountModule } from './modules/account/account.module.js';
+import { EmailVerificationModule } from './modules/email-verification/email-verification.module.js';
 
 @Module({
   imports: [
@@ -23,15 +25,26 @@ import { AccountModule } from './modules/account/account.module.js';
         NODE_ENV: Joi.string()
           .valid('development', 'production', 'test')
           .default('development'),
-        PORT: Joi.number().port().default(3000),
+
+        PORT: Joi.number()
+          .port()
+          .default(3000),
+
         DATABASE_URL: Joi.string().required(),
-        JWT_SECRET: Joi.string().min(32).required(),
+
+        JWT_SECRET: Joi.string()
+          .min(32)
+          .required(),
+
+        VERIFICATION_BASE_URL: Joi.string()
+          .uri()
+          .default('http://localhost:3000'),
       }),
     }),
 
     ThrottlerModule.forRoot([
       {
-        ttl: 60_000,
+        ttl: 60000,
         limit: 100,
       },
     ]),
@@ -43,8 +56,11 @@ import { AccountModule } from './modules/account/account.module.js';
     WalletModule,
     TransactionModule,
     TransferModule,
+    EmailVerificationModule,
   ],
+
   controllers: [AppController],
+
   providers: [
     AppService,
     {
