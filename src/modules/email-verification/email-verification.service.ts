@@ -29,6 +29,18 @@ export class EmailVerificationService {
     return createHash('sha256').update(token).digest('hex');
   }
 
+  
+  async send(
+    email: string,
+    verificationUrl: string,
+  ): Promise<string | undefined> {
+    return this.adapter.sendVerificationEmail(
+      email,
+      verificationUrl,
+    );
+  }
+
+
   async issue(
     tx: Prisma.TransactionClient,
     userId: string,
@@ -158,30 +170,42 @@ export class EmailVerificationService {
     });
   }
 
+  
   async resend(email: string) {
     const user = await this.prisma.user.findUnique({
       where: { email },
       select: {
         id: true,
+        email: true,
         status: true,
       },
     });
 
     // Generic response prevents account enumeration.
-    if (!user || user.status !== UserStatus.PENDING_VERIFICATION) {
+    if (
+      !user ||
+      user.status !== UserStatus.PENDING_VERIFICATION
+    ) {
       return {
         message:
           'If the account requires verification, a new link will be issued when eligible.',
       };
     }
 
+    // Token is stored and committed before email delivery.
     const verificationUrl = await this.prisma.$transaction(
       (tx) => this.issue(tx, user.id),
     );
 
-    return {
-      message: 'Verification link generated',
+    const previewUrl = await this.send(
+      user.email,
       verificationUrl,
+    );
+
+    return {
+      message: 'If the account requires verification, a new link will be sent when eligible.',
+      ...(previewUrl ? { verificationUrl: previewUrl } : {}),
     };
   }
+
 }

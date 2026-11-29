@@ -1,3 +1,4 @@
+
 import {
   ConflictException,
   Injectable,
@@ -23,12 +24,14 @@ export class IdentityService {
 
   async register(dto: RegisterDto) {
     const email = dto.email;
+
     const passwordHash = await this.passwordHasher.hash(
       dto.password,
     );
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      // Step 1: Create user and verification token atomically.
+      const result = await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
             email,
@@ -55,10 +58,26 @@ export class IdentityService {
           await this.emailVerification.issue(tx, user.id);
 
         return {
-          ...user,
+          user,
           verificationUrl,
         };
       });
+
+      // Step 2: Transaction has committed.
+      // Step 3: Deliver email outside the DB transaction.
+      const previewUrl =
+        await this.emailVerification.send(
+          result.user.email,
+          result.verificationUrl,
+        );
+
+      // Only development adapter returns a preview URL.
+      return {
+        ...result.user,
+        ...(previewUrl
+          ? { verificationUrl: previewUrl }
+          : {}),
+      };
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -73,3 +92,4 @@ export class IdentityService {
     }
   }
 }
+

@@ -30,6 +30,18 @@ import { EmailVerificationModule } from './modules/email-verification/email-veri
           .port()
           .default(3000),
 
+        RESEND_API_KEY: Joi.string().when('NODE_ENV', {
+        is: 'production',
+        then: Joi.required(),
+        otherwise: Joi.optional(),
+      }),
+      
+      EMAIL_FROM: Joi.string().when('NODE_ENV', {
+        is: 'production',
+        then: Joi.required(),
+        otherwise: Joi.optional(),
+      }),
+
         DATABASE_URL: Joi.string().required(),
 
         JWT_SECRET: Joi.string()
