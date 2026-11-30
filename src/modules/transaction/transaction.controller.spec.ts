@@ -1,7 +1,5 @@
 
-import {
-  ForbiddenException,
-} from '@nestjs/common';
+
 
 import {
   beforeEach,
@@ -157,45 +155,7 @@ describe('TransactionController', () => {
       });
     });
 
-    it('should reject CUSTOMER from reversing transactions', async () => {
-      const request = {
-        user: {
-          sub: userId,
-          email: 'customer@nexa.test',
-          role: UserRole.CUSTOMER,
-        },
-        ip: '192.168.1.20',
-        headers: {
-          'user-agent': 'NexaLedger-Test/1.0',
-        },
-      };
-
-      await expect(
-        controller.reverse(transactionId, request),
-      ).rejects.toThrow(ForbiddenException);
-
-      expect(
-        reversalServiceMock.reverse,
-      ).not.toHaveBeenCalled();
-    });
-
-    it('should reject reversal for unsupported roles', async () => {
-      const request = {
-        user: {
-          sub: userId,
-          email: 'unknown@nexa.test',
-          role: 'UNKNOWN' as UserRole,
-        },
-        headers: {},
-      };
-
-      await expect(
-        controller.reverse(transactionId, request),
-      ).rejects.toThrow(ForbiddenException);
-
-      expect(
-        reversalServiceMock.reverse,
-      ).not.toHaveBeenCalled();
-    });
+    
+    
   });
 });

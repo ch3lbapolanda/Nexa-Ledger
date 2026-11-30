@@ -1,49 +1,29 @@
 import {
-  CanActivate,
+  Body,
   Controller,
-  ExecutionContext,
-  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
-  Body,
   Query,
   UseGuards,
 } from '@nestjs/common';
 
 import { UserRole } from '../../generated/prisma/client.js';
-import { JwtAuthGuard } from '../authentication/guards/jwt-auth.guard.js';
 
+import { Roles } from '../../common/decorators/roles.decorator.js';
+import { RolesGuard } from '../../common/guards/roles.guard.js';
+import { JwtAuthGuard } from '../authentication/guards/jwt-auth.guard.js';
 import { AccountService } from './account.service.js';
 import { CreateAccountDto } from './dto/create-account.dto.js';
 import { FindAccountsDto } from './dto/find-accounts.dto.js';
 import { UpdateAccountMetadataDto } from './dto/update-account-metadata.dto.js';
 import { UpdateAccountStatusDto } from './dto/update-account-status.dto.js';
 
-interface AuthenticatedRequest {
-  user: {
-    sub: string;
-    email: string;
-    role: UserRole;
-  };
-}
-
-class AdminOnlyGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-
-    if (request.user?.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Admin access required');
-    }
-
-    return true;
-  }
-}
-
 @Controller('accounts')
-@UseGuards(JwtAuthGuard, AdminOnlyGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
 export class AccountController {
   constructor(private readonly accountService: AccountService) {}
 
