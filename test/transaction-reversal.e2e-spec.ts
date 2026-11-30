@@ -161,9 +161,11 @@ describe('Transaction Reversal (e2e)', () => {
       expect(reversalMock.reverse).toHaveBeenCalledOnce();
 
       expect(reversalMock.reverse).toHaveBeenCalledWith({
-        transactionId,
-        actorId: activeUser.id,
-      });
+  transactionId,
+  actorId: activeUser.id,
+  ipAddress: '127.0.0.1',
+  userAgent: null,
+});
     });
 
     it('should use authenticated user ID instead of actorId from request body', async () => {
@@ -178,9 +180,11 @@ describe('Transaction Reversal (e2e)', () => {
         .expect(201);
 
       expect(reversalMock.reverse).toHaveBeenCalledWith({
-        transactionId,
-        actorId: activeUser.id,
-      });
+  transactionId,
+  actorId: activeUser.id,
+  ipAddress: '127.0.0.1',
+  userAgent: null,
+});
     });
 
     it('should reject invalid transaction UUID', async () => {
