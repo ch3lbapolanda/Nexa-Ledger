@@ -12,7 +12,6 @@ import { PrismaService } from '../../database/prisma.service.js';
 import {
   JournalEntryStatus,
   Prisma,
-  TransactionStatus,
   TransactionType,
   UserRole,
 } from '../../generated/prisma/client.js';

@@ -1,7 +1,6 @@
 
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../../database/prisma.service.js';
 
 import {
   DevelopmentVerificationAdapter,
