@@ -32,20 +32,7 @@ describe('AccountService integration', () => {
   let release!: () => void;
   let signal!: () => void;
 
-  function createBarrier() {
-  let release!: () => void;
-  let signal!: () => void;
-
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const reached = new Promise<void>((resolve) => {
-    signal = resolve;
-  });
-
-  return { waiting, reached, release, signal };
-    }
+  
 
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
